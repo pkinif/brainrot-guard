@@ -1,6 +1,7 @@
 <p align="center">
   <h1 align="center">brainrot-guard</h1>
-  <p align="center">Block distraction sites. Unlock with exercise.</p>
+  <p align="center"><em>Your build finished four minutes ago. You're still on Facebook.</em></p>
+  <p align="center">Block distraction sites. Unlock with squats.</p>
 </p>
 
 <p align="center">
@@ -14,7 +15,9 @@
 
 ---
 
-brainrot-guard blocks a configurable list of sites and only opens them after you complete a short physical challenge. Access is temporary (default 5 minutes), then sites block again automatically.
+brainrot-guard blocks Facebook, Reddit, YouTube, and the rest until you complete a short physical challenge. Say you did the reps — get 5 minutes. Lie — sites stay blocked. Temporary access, then auto re-block.
+
+Built for developers who notice the compile finished and their thumb didn't stop scrolling.
 
 Two layers:
 
@@ -51,6 +54,17 @@ Do not run `sudo brainrot-guard` — sudo breaks the venv PATH. The tool asks fo
 ### Windows (recommended setup)
 
 Install from **PowerShell**, not WSL — WSL only blocks Linux apps, not Chrome on Windows.
+
+**One command** (venv + config + service; one UAC prompt for `install`):
+
+```powershell
+cd brainrot-guard
+.\scripts\install.ps1 -Full
+```
+
+Then load the Chrome extension: `chrome://extensions` → Developer mode → **Load unpacked** → `extension/` → **Sync rules now**.
+
+**Step by step** (same result):
 
 ```powershell
 cd brainrot-guard
