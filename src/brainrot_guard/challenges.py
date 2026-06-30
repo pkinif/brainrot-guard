@@ -40,17 +40,27 @@ def pick_challenge(cfg: Config, unlock_index_today: int) -> Challenge:
         raise ValueError("No challenges configured")
     template: ChallengeTemplate = random.choice(cfg.challenge_pool)
     mult = multiplier_for_index(cfg, unlock_index_today + 1)
-    reps = scale_reps(template.base_reps, mult)
+    if template.type == "action":
+        reps = 1
+        duration = template.duration_seconds
+    elif template.type == "hold":
+        reps = scale_reps(template.base_reps, mult)
+        duration = template.duration_seconds
+    else:
+        reps = scale_reps(template.base_reps, mult)
+        duration = template.duration_seconds
     return Challenge(
         id=template.id,
         name=template.name,
         type=template.type,
         reps=reps,
-        duration_seconds=template.duration_seconds,
+        duration_seconds=duration,
     )
 
 
 def challenge_prompt(ch: Challenge) -> str:
+    if ch.type == "action":
+        return f"{ch.name}. Timer starts now."
     if ch.type == "hold":
         return f"Hold a plank for {ch.reps} seconds. Timer starts now."
     return f"Do {ch.reps} {ch.name}. Timer starts now."

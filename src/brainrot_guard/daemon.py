@@ -7,16 +7,25 @@ import signal
 import subprocess
 import sys
 import time
-from datetime import datetime
 from pathlib import Path
 
 from brainrot_guard import paths
 from brainrot_guard.config import load_config
+from brainrot_guard.elevate import privileged_hosts
+from brainrot_guard import hosts
 from brainrot_guard.state import read_state, unlock_expired, write_state
 from brainrot_guard import stats as stats_mod
 
 
 def pid_alive(pid: int) -> bool:
+    if os.name == "nt":
+        result = subprocess.run(
+            ["tasklist", "/FI", f"PID eq {pid}", "/NH"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        return str(pid) in result.stdout
     try:
         os.kill(pid, 0)
     except OSError:
@@ -55,6 +64,16 @@ def stop_daemon(wait_seconds: float = 3.0) -> bool:
     if not pid_alive(pid):
         remove_pid()
         return False
+    if os.name == "nt":
+        from brainrot_guard.elevate import run_elevated
+
+        try:
+            run_elevated(["taskkill", "/PID", str(pid), "/F"])
+        except subprocess.CalledProcessError:
+            pass
+        time.sleep(0.3)
+        remove_pid()
+        return not pid_alive(pid)
     try:
         os.kill(pid, signal.SIGTERM)
     except OSError:
@@ -74,11 +93,11 @@ def stop_daemon(wait_seconds: float = 3.0) -> bool:
     return True
 
 
-def sudo_hosts_apply() -> None:
-    subprocess.run(
-        ["sudo", sys.executable, "-m", "brainrot_guard", "hosts", "apply"],
-        check=True,
-    )
+def apply_block_privileged() -> None:
+    if os.name == "nt":
+        hosts.apply_block(load_config())
+    else:
+        privileged_hosts("apply")
 
 
 def _reblock_if_needed() -> None:
@@ -89,7 +108,7 @@ def _reblock_if_needed() -> None:
         return
     if not unlock_expired(state):
         return
-    sudo_hosts_apply()
+    apply_block_privileged()
     state.blocked = True
     state.unlock_until = None
     write_state(state)
@@ -98,20 +117,41 @@ def _reblock_if_needed() -> None:
 
 def daemon_main() -> None:
     cfg = load_config()
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    signal.signal(signal.SIGINT, lambda *_: sys.exit(0))
+    if os.name != "nt":
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+        signal.signal(signal.SIGINT, lambda *_: sys.exit(0))
     while True:
         try:
             _reblock_if_needed()
-        except subprocess.CalledProcessError:
+        except (subprocess.CalledProcessError, OSError, hosts.HostsError):
             pass
         time.sleep(cfg.daemon_poll_seconds)
 
 
-def start_daemon() -> int:
-    """Double-fork daemon on Unix. Returns child PID in parent."""
+def _daemon_python() -> str:
     if os.name == "nt":
-        raise RuntimeError("Daemon mode requires Linux or macOS")
+        pythonw = Path(sys.executable).with_name("pythonw.exe")
+        if pythonw.is_file():
+            return str(pythonw)
+    return sys.executable
+
+
+def start_daemon() -> int:
+    if os.name == "nt":
+        flags = (
+            subprocess.CREATE_NO_WINDOW
+            | subprocess.DETACHED_PROCESS
+            | subprocess.CREATE_NEW_PROCESS_GROUP
+        )
+        proc = subprocess.Popen(
+            [_daemon_python(), "-m", "brainrot_guard", "daemon-run"],
+            creationflags=flags,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        write_pid(proc.pid)
+        return proc.pid
 
     pid = os.fork()
     if pid > 0:
@@ -132,6 +172,19 @@ def start_daemon() -> int:
     return 0
 
 
+def cleanup_stale_daemon() -> None:
+    """Kill orphan PID or clear stale pid file."""
+    pid = read_pid()
+    if pid is None:
+        return
+    if not pid_alive(pid):
+        remove_pid()
+        return
+    state = read_state()
+    if not state.active:
+        stop_daemon()
+
+
 def is_daemon_running() -> bool:
     pid = read_pid()
     if pid is None:
@@ -140,3 +193,17 @@ def is_daemon_running() -> bool:
         remove_pid()
         return False
     return True
+
+
+def wait_for_windows_bootstrap(timeout: float = 15.0) -> bool:
+    """Poll until hosts block + daemon are up after async UAC bootstrap."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            blocked = hosts.has_block(hosts.read_hosts())
+        except OSError:
+            blocked = False
+        if blocked and is_daemon_running():
+            return True
+        time.sleep(0.5)
+    return False

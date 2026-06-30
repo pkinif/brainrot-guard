@@ -17,7 +17,9 @@ from brainrot_guard import paths
 class State:
     active: bool = False
     blocked: bool = False
-    unlock_until: str | None = None  # ISO-8601 local datetime
+    unlock_until: str | None = None
+    session_started_at: str | None = None
+    stop_locked_until: str | None = None
 
 
 def _default_state() -> State:
@@ -33,6 +35,8 @@ def read_state(path: Path | None = None) -> State:
         active=bool(data.get("active", False)),
         blocked=bool(data.get("blocked", False)),
         unlock_until=data.get("unlock_until"),
+        session_started_at=data.get("session_started_at"),
+        stop_locked_until=data.get("stop_locked_until"),
     )
 
 

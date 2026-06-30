@@ -1,13 +1,63 @@
+# Python
 __pycache__/
 *.py[cod]
 *$py.class
+*.so
+.Python
+*.egg
 *.egg-info/
 .eggs/
 dist/
 build/
+pip-wheel-metadata/
+*.manifest
+*.spec
+
+# Virtual environments
 .venv/
+.venv-*/
 venv/
+ENV/
+
+# Test / lint / type check
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+hypothesis/
+
+# Packaging
+*.whl
+
+# IDE / editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.cursor/
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local runtime data (never commit user state)
 *.db
+*.sqlite3
+service.pid
+service.log
+hosts.backup
+
+# Debug / scratch files from dev sessions
+service-err.txt
+service-out.txt
+svc-err.txt
+svc-out.txt
+
+# Hatch
+.hatch/

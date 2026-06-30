@@ -1,8 +1,10 @@
-"""Sentinel-based /etc/hosts blocking."""
+"""Sentinel-based hosts file blocking."""
 
 from __future__ import annotations
 
+import os
 import shutil
+import sys
 from pathlib import Path
 
 from brainrot_guard.config import Config
@@ -10,11 +12,68 @@ from brainrot_guard import paths
 
 HOSTS_BEGIN = "# BEGIN brainrot-guard (do not edit)"
 HOSTS_END = "# END brainrot-guard"
-DEFAULT_HOSTS_PATH = Path("/etc/hosts")
+
+
+def system_hosts_path() -> Path:
+    if sys.platform == "win32":
+        root = os.environ.get("SystemRoot", r"C:\Windows")
+        return Path(root) / "System32" / "drivers" / "etc" / "hosts"
+    return Path("/etc/hosts")
 
 
 class HostsError(Exception):
     pass
+
+
+# CDN / alternate hostnames (hosts file has no wildcards — list them explicitly).
+COMPANION_DOMAINS: dict[str, list[str]] = {
+    "linkedin.com": [
+        "static.licdn.com",
+        "media.licdn.com",
+        "platform.linkedin.com",
+        "licdn.com",
+        "lnkd.in",
+    ],
+    "facebook.com": [
+        "m.facebook.com",
+        "web.facebook.com",
+        "fb.com",
+        "fbcdn.net",
+    ],
+    "instagram.com": [
+        "cdninstagram.com",
+        "static.cdninstagram.com",
+    ],
+    "youtube.com": [
+        "youtu.be",
+        "m.youtube.com",
+        "googlevideo.com",
+        "youtube-nocookie.com",
+    ],
+    "reddit.com": [
+        "old.reddit.com",
+        "i.redd.it",
+        "v.redd.it",
+        "redd.it",
+    ],
+    "x.com": [
+        "mobile.twitter.com",
+        "t.co",
+        "twimg.com",
+    ],
+    "twitter.com": [
+        "mobile.twitter.com",
+        "t.co",
+        "twimg.com",
+    ],
+}
+
+
+def _add_domain(seen: set[str], result: list[str], domain: str) -> None:
+    d = domain.strip().lower()
+    if d and d not in seen:
+        seen.add(d)
+        result.append(d)
 
 
 def expand_domains(cfg: Config) -> list[str]:
@@ -22,15 +81,14 @@ def expand_domains(cfg: Config) -> list[str]:
     result: list[str] = []
     for domain in cfg.blocked_sites:
         d = domain.strip().lower()
-        if not d or d in seen:
+        if not d:
             continue
-        seen.add(d)
-        result.append(d)
+        _add_domain(seen, result, d)
         if cfg.include_www_variants and not d.startswith("www."):
-            www = f"www.{d}"
-            if www not in seen:
-                seen.add(www)
-                result.append(www)
+            _add_domain(seen, result, f"www.{d}")
+        if cfg.include_companion_domains:
+            for extra in COMPANION_DOMAINS.get(d, []):
+                _add_domain(seen, result, extra)
     return result
 
 
@@ -38,6 +96,8 @@ def build_block_lines(cfg: Config) -> list[str]:
     lines = [HOSTS_BEGIN]
     for domain in expand_domains(cfg):
         lines.append(f"{cfg.block_ip}\t{domain}")
+        if cfg.block_ipv6:
+            lines.append(f"{cfg.block_ip_v6}\t{domain}")
     lines.append(HOSTS_END)
     return lines
 
@@ -101,41 +161,66 @@ def apply_block_content(content: str, cfg: Config) -> str:
     return "\n".join(block) + "\n"
 
 
-def read_hosts(hosts_path: Path = DEFAULT_HOSTS_PATH) -> str:
-    return hosts_path.read_text(encoding="utf-8")
+def read_hosts(hosts_path: Path | None = None) -> str:
+    p = hosts_path or system_hosts_path()
+    raw = p.read_bytes()
+    if raw.startswith(b"\xff\xfe") or raw.startswith(b"\xfe\xff"):
+        return raw.decode("utf-16")
+    if raw.startswith(b"\xef\xbb\xbf"):
+        return raw.decode("utf-8-sig")
+    return raw.decode("utf-8")
 
 
-def write_hosts(content: str, hosts_path: Path = DEFAULT_HOSTS_PATH) -> None:
-    hosts_path.write_text(content, encoding="utf-8")
+def write_hosts(content: str, hosts_path: Path | None = None) -> None:
+    p = hosts_path or system_hosts_path()
+    p.write_text(content, encoding="utf-8")
 
 
-def backup_hosts(hosts_path: Path = DEFAULT_HOSTS_PATH) -> None:
+def backup_hosts(hosts_path: Path | None = None) -> None:
+    p = hosts_path or system_hosts_path()
     backup = paths.hosts_backup_path()
     backup.parent.mkdir(parents=True, exist_ok=True)
-    if hosts_path.exists() and not backup.exists():
-        shutil.copy2(hosts_path, backup)
+    if p.exists() and not backup.exists():
+        shutil.copy2(p, backup)
 
 
-def apply_block(cfg: Config, hosts_path: Path = DEFAULT_HOSTS_PATH) -> None:
-    backup_hosts(hosts_path)
-    content = read_hosts(hosts_path)
+def block_active(hosts_path: Path | None = None) -> bool:
+    p = hosts_path or system_hosts_path()
+    if not p.exists():
+        return False
+    try:
+        return has_block(read_hosts(p))
+    except (OSError, HostsError):
+        return False
+
+
+def apply_block(cfg: Config, hosts_path: Path | None = None) -> None:
+    p = hosts_path or system_hosts_path()
+    backup_hosts(p)
+    content = read_hosts(p)
     new_content = apply_block_content(content, cfg)
-    write_hosts(new_content, hosts_path)
+    write_hosts(new_content, p)
 
 
-def remove_block(hosts_path: Path = DEFAULT_HOSTS_PATH) -> None:
-    content = read_hosts(hosts_path)
+def remove_block(hosts_path: Path | None = None) -> None:
+    p = hosts_path or system_hosts_path()
+    content = read_hosts(p)
     new_content = remove_block_content(content)
-    write_hosts(new_content, hosts_path)
+    write_hosts(new_content, p)
 
 
 def dns_flush_hint() -> str:
     import platform
-    import shutil
+    import shutil as sh
 
     system = platform.system()
+    if system == "Windows":
+        return (
+            "ipconfig /flushdns - disable Chrome Secure DNS at chrome://settings/security "
+            "(Use secure DNS: Off)"
+        )
     if system == "Darwin":
         return "sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder"
-    if shutil.which("resolvectl"):
+    if sh.which("resolvectl"):
         return "sudo resolvectl flush-caches"
     return "Restart your browser or flush DNS manually if sites still resolve."

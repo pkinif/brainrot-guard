@@ -1,12 +1,12 @@
 <p align="center">
   <h1 align="center">brainrot-guard</h1>
-  <p align="center"><em>Your compile finished four minutes ago. You're still on Reddit.</em></p>
+  <p align="center">Block distraction sites. Unlock with exercise.</p>
 </p>
 
 <p align="center">
   <a href="https://github.com/dopamines-/brainrot-guard/actions/workflows/ci.yml"><img src="https://github.com/dopamines-/brainrot-guard/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/python-3.10%2B-blue" alt="Python 3.10+">
-  <img src="https://img.shields.io/badge/platform-Linux%20%7C%20macOS-lightgrey" alt="Linux | macOS">
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey" alt="Windows | Linux | macOS">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT"></a>
 </p>
 
@@ -14,138 +14,199 @@
 
 ---
 
-You know the move. `cargo build` says "Compiling…" and your thumb opens X. The build succeeds. You don't notice. You're reading a thread about a language you've never used.
+brainrot-guard blocks a configurable list of sites and only opens them after you complete a short physical challenge. Access is temporary (default 5 minutes), then sites block again automatically.
 
-**brainrot-guard** makes that reflex cost squats.
+Two layers:
 
-## Before / after
+| Layer | Role |
+|-------|------|
+| **Chrome extension** (recommended on Windows) | Redirects blocked domains to a challenge page inside the browser. Works with Secure DNS enabled. |
+| **Hosts file** | System-wide block as backup. Requires admin to write on Windows. Skipped when Chrome mode is on and hosts is not writable. |
 
-You want to stop doomscrolling during build waits. Your brain installs a browser extension, a DNS sinkhole, a VPN profile, a Raspberry Pi, and a Notion tracker you'll never open.
+Everything else — unlock flow, stop lock, stats — runs through a local HTTP API (`127.0.0.1:9876`).
 
-With brainrot-guard:
+## Quick start
 
-```bash
-# ponytail: the OS already has a block list. It's called /etc/hosts.
-brainrot-guard start
-```
-
-Want Facebook back? Do the burpees. Lie to the CLI at your own shame — we don't judge, we just don't unlock.
-
-## How it works
-
-Before opening a distraction site, climb the only ladder that matters:
-
-```
-1. Are you blocked?              → yes: good
-2. Do you actually need it?      → probably not
-3. Got idle energy?              → squats
-4. Still lying?                  → respect. stay blocked.
-5. Only then: 5 minutes, re-block
-```
-
-No guilt sermons. No parental controls. If you're bored enough to edit `/etc/hosts` by hand, you've earned it.
-
-## Install
-
-The most effort brainrot-guard will ever ask of you (after the squats):
+### Linux / macOS / WSL
 
 ```bash
 pipx install brainrot-guard
-brainrot-guard config sites add facebook.com   # defaults exist; this is for your special addictions
-sudo brainrot-guard start
+brainrot-guard config sites add facebook.com   # defaults already include common sites
+brainrot-guard start                            # prompts for sudo when writing /etc/hosts
+brainrot-guard unlock
 ```
-
-That's it. He'd be proud. He won't say it.
-
-(`sudo` only for `/etc/hosts`. Everything else runs as you. We're lazy, not reckless.)
 
 From source:
 
 ```bash
 git clone https://github.com/dopamines-/brainrot-guard.git
 cd brainrot-guard
-pip install -e .
-sudo brainrot-guard start
+bash scripts/install-wsl.sh
+source .venv/bin/activate
+brainrot-guard start
 ```
 
-Keep it running in a tmux session if you're the sort of person who closes terminals mid-sprint.
+Do not run `sudo brainrot-guard` — sudo breaks the venv PATH. The tool asks for elevation only when it needs to touch `/etc/hosts`.
 
-## Unlock ritual
+### Windows (recommended setup)
+
+Install from **PowerShell**, not WSL — WSL only blocks Linux apps, not Chrome on Windows.
+
+```powershell
+cd brainrot-guard
+.\scripts\install.ps1
+.\.venv\Scripts\Activate.ps1
+pip install -e .
+
+brainrot-guard config set general.auto_start_on_boot true
+brainrot-guard config set chrome.enabled true
+brainrot-guard install          # one UAC — registers SYSTEM task + starts service
+brainrot-guard status
+```
+
+**Chrome extension:**
+
+1. Open `chrome://extensions`
+2. Enable Developer mode → **Load unpacked** → select the `extension/` folder
+3. Click the extension icon → **Sync rules now**
+
+Visiting a blocked site (e.g. `facebook.com`) opens the challenge page. Complete the timer, confirm honestly, and you get temporary access.
+
+After `install`, `unlock`, `status`, and the extension page talk to the background service — **no further UAC prompts** for daily use.
+
+| Command | Admin (UAC)? |
+|---------|----------------|
+| `install` | once |
+| `fix-hosts` | once (if needed, see below) |
+| `unlock`, `status`, `repair` | never |
+| `stop` | never — but refused during stop lock |
+| `uninstall` | once |
+
+Config and state on Windows live in `C:\ProgramData\brainrot-guard\` (shared between your user session and the SYSTEM service).
+
+#### If something breaks on Windows
+
+```powershell
+brainrot-guard repair          # restart service, no UAC
+brainrot-guard fix-hosts       # one UAC — removes stale entries from hosts file
+```
+
+Run `fix-hosts` once if sites show **connection refused** after unlock while Chrome mode is on. That means an old hosts block is still active; the extension cannot override it.
+
+Reload the extension after updates (`chrome://extensions` → Reload → Sync rules).
+
+#### Stop lock
+
+After `start` or boot auto-start, `stop` is blocked for `stop_cooldown_hours` (default 2). Use `unlock` for temporary access instead. To fully remove blocking: wait for the lock to expire, or run `uninstall`.
+
+## Unlock flow
 
 ```bash
 brainrot-guard unlock
 ```
 
-```
-╭─ brainrot-guard ─────────────────────────────────╮
-│  Do 25 squats. Timer starts now.                 │
-│  ████████████░░░░░░░░  0:32                      │
-│  Your PR can wait. Your glutes can't.            │
-╰──────────────────────────────────────────────────╯
-Did you actually do them? [y/n]
-```
+1. A random challenge is picked (squats, push-ups, or a short action prompt).
+2. A timer runs for the configured duration.
+3. You confirm whether you actually did it.
+4. **Yes** → sites open for `unlock_window_minutes` (default 5), then re-block.
+5. **No** → sites stay blocked. No penalty beyond that.
 
-- **no** → `Respect. Sites stay blocked.`
-- **yes** → 5 minutes of access, then auto re-block
-- **3rd unlock today** → more reps. The algorithm remembers your choices.
+Rep count escalates with each successful unlock in the same calendar day (15 → 25 → 40 → 60, then ×1.5 per step).
+
+The Chrome block page follows the same flow via the local API.
 
 ## Commands
 
-| Command | What it does |
-|---------|--------------|
-| `brainrot-guard start` | Block sites. Start daemon. Go write code. |
-| `brainrot-guard stop` | Unblock everything. Kill daemon. Clean exit. |
-| `brainrot-guard unlock` | Exercise first. Honesty system second. |
-| `brainrot-guard status` | Blocked? Unlocked until when? Today's rep count. |
-| `brainrot-guard config` | Add/remove sites. Tweak unlock window. |
-| `brainrot-guard stats week` | Proof you sometimes do the squats. |
+| Command | Description |
+|---------|-------------|
+| `install` | Register Windows always-on service (one UAC). |
+| `uninstall` | Remove service and clean hosts block. |
+| `repair` | Restart service after crashes or port conflicts (Windows). |
+| `fix-hosts` | Remove brainrot-guard block from hosts file (one UAC). |
+| `start` | Activate blocking via service or legacy daemon. |
+| `stop` | Deactivate blocking — refused during stop lock. |
+| `unlock` | Start the exercise challenge. |
+| `status` | Active state, stop lock, today's stats. |
+| `restart` | Restart scheduled task (one UAC). |
+| `config` | Sites, unlock window, Chrome mode, challenges. |
+| `stats week` | Exercise history. |
 
 ## Configuration
 
-`~/.config/brainrot-guard/config.toml` — created on first run.
+**Linux / macOS:** `~/.config/brainrot-guard/config.toml`
+
+**Windows:** `C:\ProgramData\brainrot-guard\config.toml`
 
 ```bash
 brainrot-guard config show
 brainrot-guard config sites list
 brainrot-guard config sites add news.ycombinator.com
 brainrot-guard config set general.unlock_window_minutes 10
+brainrot-guard config set general.stop_cooldown_hours 2
+brainrot-guard config set chrome.enabled true
+brainrot-guard config challenges-reset    # restore default challenge pool
 ```
 
-Defaults block the usual suspects (Facebook, LinkedIn, X/Twitter, Reddit, YouTube, Instagram). Challenge pool, escalation multipliers, and timer copy live in the same file. See [`config.py`](src/brainrot_guard/config.py) for the full default template.
+Default blocked sites: Facebook, LinkedIn, X/Twitter, Reddit, YouTube, Instagram (plus companion CDN domains where relevant).
 
-**Escalation:** each successful unlock in a calendar day scales reps — 15 squats → 25 → 40 → 60, then ×1.5 per step.
+See [`config.py`](src/brainrot_guard/config.py) for the full default template.
 
-**Timezone:** daily stats use your local timezone for "today" boundaries.
+## Architecture (Phase 2)
+
+```
+┌─────────────┐     HTTP :9876     ┌──────────────────┐
+│ Chrome ext  │ ◄────────────────► │  Windows service │
+│ (DNR rules) │                    │  (Task Scheduler)│
+└──────┬──────┘                    └────────┬─────────┘
+       │ redirect                           │ optional
+       ▼                                    ▼
+ blocked.html                         /etc/hosts block
+ (challenge UI)                       (backup layer)
+```
+
+- **API** (`api_port`, default 9876): session control, unlock, status, domain list for the extension.
+- **Extension** (`extension/`, MV3): syncs DNR rules from the API; redirects main-frame requests to `blocked.html`.
+- **Service** (`service-run`): poll loop for auto re-block after unlock expiry; boot auto-start when configured.
+- **Hosts**: applied when Chrome is off, or as a writable backup when Chrome is on. In Chrome-only mode without write access, blocking is extension-only.
+
+Legacy Phase 1 (`start` without `install`, repeated UAC on each hosts write) still works but is deprecated on Windows.
 
 ## FAQ
 
-**Does it work on Windows?**
-No. `/etc/hosts` is a Unix thing. Use WSL and accept your life choices.
+**Does it verify that I did the exercises?**
+No. Honor system. Saying "no" keeps sites blocked — that's the intended honest path.
 
-**Can it verify I did the push-ups?**
-No webcam. No accelerometer. No lie detector. We're building a guard, not a gym app. Honor system. The "no" path exists because integrity should be yours, not ours.
+**Can I bypass it by editing hosts manually?**
+Yes. The tool assumes you installed it because you want the friction.
 
-**What if I `sudo` edit hosts myself?**
-You bypassed a CLI that asks you to do burpees. You played yourself.
+**Why an extension if hosts already blocks sites?**
+Hosts blocking alone gives ugly browser errors. The extension shows a proper challenge page and clears rules on unlock. On Windows, the extension also works when the service cannot write to hosts.
 
-**Why not a browser extension?**
-Extensions are one Alt-Tab away from disabled. `/etc/hosts` is sudo. Friction where it counts.
+**Do I need to disable Chrome Secure DNS?**
+No, if the extension is loaded and rules are synced. Secure DNS bypasses hosts but not extension redirects.
 
-**Why "brainrot-guard"?**
-You know exactly why.
+**I'm a developer and I need to stop during the stop lock.**
+You can't — that's deliberate. Use `unlock` for temporary access, wait for the lock to expire, or `uninstall`.
 
-**Is this compatible with [ponytail](https://github.com/DietrichGebert/ponytail)?**
-Yes. The best distraction blocker is the one with the fewest moving parts. This is `/etc/hosts` and squats.
+**WSL vs native Windows?**
+WSL blocks Linux network stack only. To block Chrome on Windows, install natively in PowerShell and use the extension.
+
+## Development
+
+```bash
+pip install -e ".[dev]"
+pytest -q
+```
 
 ## Uninstall
 
 ```bash
-brainrot-guard stop   # cleans the hosts block. always.
-pipx uninstall brainrot-guard
+brainrot-guard uninstall
+pipx uninstall brainrot-guard   # if installed via pipx
 ```
 
-If you manually edited the sentinel block, that's on you. `stop` tries. ponytail: we don't parse your life.
+On Linux/macOS without the Windows service: `brainrot-guard stop` removes the hosts block.
 
 ## License
 
-[MIT](LICENSE). The shortest license that works.
+[MIT](LICENSE)

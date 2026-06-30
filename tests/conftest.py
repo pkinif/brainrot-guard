@@ -8,6 +8,8 @@ def sample_config() -> Config:
     return Config(
         blocked_sites=["facebook.com", "reddit.com"],
         block_ip="0.0.0.0",
+        block_ipv6=True,
+        block_ip_v6="::1",
         include_www_variants=True,
         challenge_pool=[
             ChallengeTemplate("squats", "squats", "reps", 15, 45),

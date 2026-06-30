@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import time
 
-from rich.console import Console
+from rich.console import Console, Group
 from rich.live import Live
 from rich.panel import Panel
 from rich.progress import BarColumn, Progress, TextColumn, TimeRemainingColumn
+from rich.text import Text
 
 from brainrot_guard.challenges import Challenge, challenge_prompt
 from brainrot_guard.config import Config
@@ -64,8 +65,19 @@ def run_countdown(challenge: Challenge, cfg: Config, console: Console | None = N
             msg_idx = (msg_idx + 1) % len(pool)
             last_rotate = time.monotonic()
         mm, ss = divmod(remaining, 60)
-        body = f"{prompt}\n\n{progress}\n\n[dim]{pool[msg_idx]}[/dim]\n\n[bold]{mm:02d}:{ss:02d}[/bold]"
-        return Panel(body, title="brainrot-guard", border_style="cyan")
+        return Panel(
+            Group(
+                Text(prompt),
+                Text(""),
+                progress,
+                Text(""),
+                Text(pool[msg_idx], style="dim"),
+                Text(""),
+                Text(f"{mm:02d}:{ss:02d}", style="bold"),
+            ),
+            title="brainrot-guard",
+            border_style="cyan",
+        )
 
     with Live(render(), console=con, refresh_per_second=4) as live:
         while time.monotonic() - start < total:

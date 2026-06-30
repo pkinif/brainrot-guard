@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>brainrot-guard</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0d1117; color: #c9d1d9;
+         max-width: 520px; margin: 4rem auto; padding: 2rem; text-align: center; }
+  h1 { color: #58a6ff; font-size: 1.5rem; }
+  p { line-height: 1.5; color: #8b949e; }
+  button { background: #238636; color: #fff; border: none; padding: 0.75rem 1.5rem;
+           font-size: 1rem; border-radius: 6px; cursor: pointer; margin-top: 1rem; }
+  #timer { font-size: 2.5rem; font-weight: bold; margin: 1rem 0; color: #f0f6fc; }
+  #challenge { font-size: 1.2rem; margin: 1rem 0; }
+  .hidden { display: none; }
+  #honesty { margin-top: 1.5rem; }
+  .btn-no { background: #21262d; margin-left: 0.5rem; }
+</style>
+</head>
+<body>
+  <h1>brainrot-guard</h1>
+  <p id="site-msg">Your compile finished. You're still here.</p>
+  <div id="idle">
+    <p>Want access? Do the reps first.</p>
+    <button id="start-btn">Do the reps</button>
+  </div>
+  <div id="active" class="hidden">
+    <div id="challenge"></div>
+    <div id="timer">--:--</div>
+  </div>
+  <div id="honesty" class="hidden">
+    <p>Did you actually do them?</p>
+    <button id="yes-btn">Yes</button>
+    <button id="no-btn" class="btn-no">No</button>
+  </div>
+  <p id="result" class="hidden"></p>
+  <button id="retry-btn" class="hidden btn-no">Try again</button>
+<script src="blocked.js"></script>
+</body>
+</html>

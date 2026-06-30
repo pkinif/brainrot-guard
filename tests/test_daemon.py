@@ -49,7 +49,7 @@ def test_reblock_when_expired(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     def fake_sudo() -> None:
         applied.append("apply")
 
-    monkeypatch.setattr(daemon, "sudo_hosts_apply", fake_sudo)
+    monkeypatch.setattr(daemon, "apply_block_privileged", fake_sudo)
     monkeypatch.setattr(daemon.stats_mod, "log_event", lambda *a, **k: None)
 
     daemon._reblock_if_needed()
