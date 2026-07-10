@@ -33,7 +33,6 @@ blocked_sites = [
   "x.com",
   "twitter.com",
   "reddit.com",
-  "youtube.com",
   "instagram.com",
 ]
 block_ip = "127.0.0.1"

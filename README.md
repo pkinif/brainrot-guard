@@ -15,7 +15,7 @@
 
 ---
 
-brainrot-guard blocks Facebook, Reddit, YouTube, and the rest until you complete a short physical challenge. Say you did the reps — get 5 minutes. Lie — sites stay blocked. Temporary access, then auto re-block.
+brainrot-guard blocks Facebook, Reddit, and the rest until you complete a short physical challenge. Say you did the reps — get 5 minutes. Lie — sites stay blocked. Temporary access, then auto re-block.
 
 Built for developers who notice the compile finished and their thumb didn't stop scrolling.
 
@@ -161,7 +161,7 @@ brainrot-guard config set chrome.enabled true
 brainrot-guard config challenges-reset    # restore default challenge pool
 ```
 
-Default blocked sites: Facebook, LinkedIn, X/Twitter, Reddit, YouTube, Instagram (plus companion CDN domains where relevant).
+Default blocked sites: Facebook, LinkedIn, X/Twitter, Reddit, Instagram (plus companion CDN domains where relevant).
 
 See [`config.py`](src/brainrot_guard/config.py) for the full default template.
 

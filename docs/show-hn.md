@@ -18,7 +18,7 @@ I built this for myself. My compile would finish and I'd still be on Reddit. Blo
 
 How it works:
 
-- Blocks Facebook, Reddit, YouTube, etc. via a Chrome extension (DNR redirect to a challenge page) with an optional `/etc/hosts` backup layer.
+- Blocks Facebook, Reddit, etc. via a Chrome extension (DNR redirect to a challenge page) with an optional `/etc/hosts` backup layer.
 - To unlock: random challenge (squats, push-ups, …), timer runs, then an honesty prompt. Yes → 5 minutes of access → auto re-block.
 - Reps escalate through the day if you keep unlocking.
 - On Windows: background service on localhost:9876, one UAC at install, then no more prompts for daily unlock.
