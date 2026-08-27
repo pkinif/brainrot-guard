@@ -161,7 +161,7 @@ brainrot-guard config set chrome.enabled true
 brainrot-guard config challenges-reset    # restore default challenge pool
 ```
 
-Default blocked sites: Facebook, LinkedIn, X/Twitter, Reddit, Instagram (plus companion CDN domains where relevant).
+Default blocked sites: Facebook, Reddit, Instagram (plus companion CDN domains where relevant).
 
 See [`config.py`](src/brainrot_guard/config.py) for the full default template.
 

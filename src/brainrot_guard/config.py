@@ -29,9 +29,6 @@ api_port = 9876
 [blocking]
 blocked_sites = [
   "facebook.com",
-  "linkedin.com",
-  "x.com",
-  "twitter.com",
   "reddit.com",
   "instagram.com",
 ]
